@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>鸢尾花 PCA 降维实验台</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f5ed;
+      --surface: #fff;
+      --ink: #203a34;
+      --muted: #52665e;
+      --accent: #1f6155;
+      --tint: #dee9e0;
+      --line: #cad5cb;
+      --control: #73877d;
+      --setosa: #1f6155;
+      --versicolor: #9d5123;
+      --virginica: #594582;
+      --font: system-ui, "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 var(--font); }
+    h1, h2, h3, p, figure, dl, dd, fieldset { margin: 0; }
+    h1 { font-size: clamp(30px, 4vw, 52px); line-height: 1.23; letter-spacing: -.035em; }
+    h2 { font-size: 1.5rem; line-height: 1.35; }
+    h3 { font-size: 1.13rem; line-height: 1.35; }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    .shell { max-width: 1252px; margin: auto; padding: 0 36px; }
+    .topline {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 19px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .86rem;
+    }
+    .topline strong { color: var(--accent); }
+    .intro { padding: 36px 0 24px; }
+    .intro p { max-width: 45em; margin-top: 12px; color: var(--muted); }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--line); }
+    .metrics > div { padding: 14px 20px; border-inline-start: 1px solid var(--line); }
+    .metrics > div:first-child { padding-inline-start: 0; border-inline-start: 0; }
+    .metrics dt { font-size: .82rem; color: var(--muted); }
+    .metrics dd { font-size: clamp(1.25rem, 2.5vw, 2rem); font-weight: 670; font-variant-numeric: tabular-nums; }
+    section { margin-top: 40px; }
+    .section-head { margin-bottom: 14px; }
+    .section-head p, .muted { color: var(--muted); font-size: .87rem; }
+    .section-head p { margin-top: 5px; }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .panel { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .plot-title { margin-bottom: 10px; }
+    .plot-title p { margin-top: 4px; }
+    .axis-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .axis-controls label, .sample-label { display: grid; gap: 4px; font-size: .85rem; font-weight: 600; }
+    select {
+      min-width: 0; width: 100%; min-height: 44px; padding: 6px 8px; font: inherit;
+      color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: 6px;
+    }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .projection-labels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .projection-labels > div { min-width: 0; }
+    .projection-labels dt { font-size: .85rem; font-weight: 600; }
+    .projection-labels dd {
+      display: flex; align-items: center; min-height: 44px; margin-top: 4px; padding: 6px 10px;
+      font-size: .85rem; font-variant-numeric: tabular-nums; border-radius: 6px; background: var(--tint);
+    }
+    canvas { display: block; width: 100%; height: 300px; margin-top: 6px; cursor: crosshair; }
+    .plot-footer { display: flex; justify-content: space-between; gap: 8px 16px; align-items: baseline; flex-wrap: wrap; margin-top: 10px; }
+    .legend { padding: 0; margin: 0; display: flex; gap: 8px 18px; flex-wrap: wrap; list-style: none; font-size: .83rem; }
+    .legend li { display: flex; align-items: center; gap: 6px; }
+    .symbol { display: inline-block; width: 10px; height: 10px; flex: 0 0 10px; }
+    .circle { background: var(--setosa); border-radius: 50%; }
+    .triangle { background: var(--versicolor); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+    .square { background: var(--virginica); }
+    .sample-summary { font-size: .83rem; font-variant-numeric: tabular-nums; }
+    fieldset { min-width: 0; padding: 0; border: 0; }
+    legend { padding: 0; font-weight: 650; }
+    .choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0 14px; }
+    .choice {
+      display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px;
+      padding: 4px; border: 1px solid var(--control); border-radius: 6px; font-size: .88rem;
+      cursor: pointer; transition: background-color 140ms;
+    }
+    .choice:hover, .choice:has(:checked) { background: var(--tint); }
+    .choice:has(:checked) { border-color: var(--accent); font-weight: 700; }
+    .choice input { margin: 0; accent-color: var(--accent); }
+    .result-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 10px 0; border-block: 1px solid var(--line); }
+    .result-stats dt { font-size: .8rem; color: var(--muted); }
+    .result-stats dd { font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .variance-heading { margin-top: 16px; }
+    .variance-bars { list-style: none; margin: 6px 0 0; padding: 0; }
+    .variance-bars li {
+      display: grid; grid-template-columns: 36px minmax(0, 1fr) 66px; align-items: center;
+      gap: 8px; padding: 4px 0; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums;
+    }
+    .variance-bars li span:last-child { text-align: right; }
+    .track { display: block; height: 9px; background: #edf1ea; border-radius: 2px; overflow: hidden; }
+    .bar { display: block; height: 100%; background: var(--control); }
+    .is-kept .bar { background: var(--accent); }
+    .is-kept .component { color: var(--ink); font-weight: 700; }
+    .sample-label { margin-top: 12px; }
+    .sample-scores { margin: 10px 0; font-size: .86rem; font-variant-numeric: tabular-nums; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .83rem; font-variant-numeric: tabular-nums; }
+    caption { text-align: left; color: var(--muted); margin-bottom: 6px; }
+    th, td { text-align: right; padding: 7px 3px; border-bottom: 1px solid var(--line); }
+    th:first-child { text-align: left; }
+    thead th { color: var(--muted); font-weight: 600; }
+    tbody th { font-weight: 500; }
+    .formula { font: .86rem/1.6 ui-monospace, monospace; color: var(--accent); margin-top: 12px; overflow-wrap: anywhere; }
+    footer { margin-top: 40px; border-top: 1px solid var(--line); padding: 18px 0 30px; }
+    .noscript { color: #9f332c; }
+
+    @media (max-width: 760px) {
+      .shell { padding: 0 18px; }
+      .intro { padding-top: 27px; }
+      .pair { grid-template-columns: 1fr; gap: 14px; }
+      section { margin-top: 30px; }
+      .panel { padding: 16px; }
+      canvas { height: 255px; }
+      .metrics > div { padding: 9px 8px; }
+      .metrics dt { font-size: .75rem; }
+    }
+    @media (prefers-reduced-motion: reduce) { .choice { transition: none; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topline">
+      <strong>人工智能原理 · 实践 1</strong>
+      <span>HTML5 离线实验</span>
+    </header>
+    <main>
+      <div class="intro">
+        <h1>鸢尾花 PCA 降维</h1>
+        <p>用全部四项测量值计算两个主成分，观察同一批鸢尾花在降维前后的分布。</p>
+      </div>
+      <dl class="metrics">
+        <div><dt>数据集样本</dt><dd id="sample-count">…</dd></div>
+        <div><dt>原始 → 投影维数</dt><dd>4 → 2</dd></div>
+        <div><dt>前两轴解释方差</dt><dd id="two-pc-variance">…</dd></div>
+      </dl>
+      <noscript><p class="noscript">请启用 JavaScript 查看并操作散点图。</p></noscript>
+
+      <section aria-labelledby="compare-title">
+        <div class="section-head">
+          <h2 id="compare-title">对比两种坐标</h2>
+          <p>切换左图的测量项。点选任一图中的样本，会在两张图标出同一朵花。</p>
+        </div>
+        <div class="pair">
+          <figure class="panel">
+            <figcaption class="plot-title">
+              <h3>原始特征</h3>
+              <p class="muted">每个轴对应一项直接测量的特征。</p>
+            </figcaption>
+            <div class="axis-controls">
+              <label>横轴<select id="raw-x"></select></label>
+              <label>纵轴<select id="raw-y"></select></label>
+            </div>
+            <canvas id="raw-plot" role="img" aria-label="鸢尾花原始特征散点图。使用下方样本下拉框按编号查看数值。"></canvas>
+          </figure>
+          <figure class="panel">
+            <figcaption class="plot-title">
+              <h3>二维 PCA 投影</h3>
+              <p class="muted">每个轴是四项中心化特征的线性组合。</p>
+            </figcaption>
+            <dl class="projection-labels">
+              <div><dt>横轴</dt><dd id="pc1-label">PC1</dd></div>
+              <div><dt>纵轴</dt><dd id="pc2-label">PC2</dd></div>
+            </dl>
+            <canvas id="pca-plot" role="img" aria-label="鸢尾花 PC1 与 PC2 散点图。使用下方样本下拉框按编号查看数值。"></canvas>
+          </figure>
+        </div>
+        <div class="plot-footer">
+          <ul class="legend" aria-label="品种图例">
+            <li><span class="symbol circle" aria-hidden="true"></span>setosa</li>
+            <li><span class="symbol triangle" aria-hidden="true"></span>versicolor</li>
+            <li><span class="symbol square" aria-hidden="true"></span>virginica</li>
+          </ul>
+          <p class="sample-summary" id="sample-summary" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section aria-labelledby="reconstruction-title">
+        <div class="section-head">
+          <h2 id="reconstruction-title">从主成分还原测量值</h2>
+          <p>调整保留维数 k，比较全部样本的重构误差，并查看单个样本的四项估计值。上图始终展示 PC1 和 PC2。</p>
+        </div>
+        <div class="pair">
+          <div class="panel">
+            <fieldset>
+              <legend>保留前 k 个主成分</legend>
+              <div class="choices">
+                <label class="choice"><input type="radio" name="k" value="1"> 1</label>
+                <label class="choice"><input type="radio" name="k" value="2" checked> 2</label>
+                <label class="choice"><input type="radio" name="k" value="3"> 3</label>
+                <label class="choice"><input type="radio" name="k" value="4"> 4</label>
+              </div>
+            </fieldset>
+            <dl class="result-stats" aria-live="polite">
+              <div><dt>累计解释方差</dt><dd id="retained-variance">…</dd></div>
+              <div><dt>重构 MSE（cm²）</dt><dd id="mse">…</dd></div>
+            </dl>
+            <h3 class="variance-heading">各主成分的方差贡献率</h3>
+            <ul class="variance-bars" id="variance-bars"></ul>
+          </div>
+          <div class="panel">
+            <h3>单个样本</h3>
+            <label class="sample-label">样本编号与品种<select id="sample-select"></select></label>
+            <p class="sample-scores" id="sample-scores"></p>
+            <table>
+              <caption>原始值、重构值及差值（cm）</caption>
+              <thead>
+                <tr><th scope="col">特征</th><th scope="col">原始</th><th scope="col">重构</th><th scope="col">重构−原始</th></tr>
+              </thead>
+              <tbody id="sample-rows"></tbody>
+            </table>
+            <p class="formula">X̂ = ZWᵀ + μ</p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="muted">
+      <p>数据与投影基向量取自配套 Notebook。此页由 AI 辅助编写，浏览器根据嵌入的系数计算投影与重构。<a href="https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_iris.html">Iris 数据集文档</a></p>
+    </footer>
+  </div>
+
+  <!-- 由实践 1 Notebook 计算得到。features 的每行依次是四项测量值。 -->
+  <script type="application/json" id="iris-data">
+{
+  "mean": [
+    5.843333333333335,
+    3.057333333333334,
+    3.7580000000000027,
+    1.199333333333334
+  ],
+  "components": [
+    [
+      0.36138659178536797,
+      -0.08452251406456912,
+      0.8566706059498352,
+      0.35828919715155066
+    ],
+    [
+      -0.6565887712868413,
+      -0.730161434785027,
+      0.17337266279585706,
+      0.07548101991746264
+    ],
+    [
+      -0.582029851306065,
+      0.5979108301000877,
+      0.07623607582096417,
+      0.5458314320200734
+    ],
+    [
+      0.3154871929039726,
+      -0.319723103666128,
+      -0.4798389869946337,
+      0.7536574252640477
+    ]
+  ],
+  "ratios": [
+    0.9246187232017269,
+    0.05306648311706796,
+    0.017102609807929728,
+    0.005212183873275378
+  ],
+  "names": [
+    "setosa",
+    "versicolor",
+    "virginica"
+  ],
+  "target": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+  ],
+  "features": [
+    [5.1, 3.5, 1.4, 0.2],
+    [4.9, 3.0, 1.4, 0.2],
+    [4.7, 3.2, 1.3, 0.2],
+    [4.6, 3.1, 1.5, 0.2],
+    [5.0, 3.6, 1.4, 0.2],
+    [5.4, 3.9, 1.7, 0.4],
+    [4.6, 3.4, 1.4, 0.3],
+    [5.0, 3.4, 1.5, 0.2],
+    [4.4, 2.9, 1.4, 0.2],
+    [4.9, 3.1, 1.5, 0.1],
+    [5.4, 3.7, 1.5, 0.2],
+    [4.8, 3.4, 1.6, 0.2],
+    [4.8, 3.0, 1.4, 0.1],
+    [4.3, 3.0, 1.1, 0.1],
+    [5.8, 4.0, 1.2, 0.2],
+    [5.7, 4.4, 1.5, 0.4],
+    [5.4, 3.9, 1.3, 0.4],
+    [5.1, 3.5, 1.4, 0.3],
+    [5.7, 3.8, 1.7, 0.3],
+    [5.1, 3.8, 1.5, 0.3],
+    [5.4, 3.4, 1.7, 0.2],
+    [5.1, 3.7, 1.5, 0.4],
+    [4.6, 3.6, 1.0, 0.2],
+    [5.1, 3.3, 1.7, 0.5],
+    [4.8, 3.4, 1.9, 0.2],
+    [5.0, 3.0, 1.6, 0.2],
+    [5.0, 3.4, 1.6, 0.4],
+    [5.2, 3.5, 1.5, 0.2],
+    [5.2, 3.4, 1.4, 0.2],
+    [4.7, 3.2, 1.6, 0.2],
+    [4.8, 3.1, 1.6, 0.2],
+    [5.4, 3.4, 1.5, 0.4],
+    [5.2, 4.1, 1.5, 0.1],
+    [5.5, 4.2, 1.4, 0.2],
+    [4.9, 3.1, 1.5, 0.2],
+    [5.0, 3.2, 1.2, 0.2],
+    [5.5, 3.5, 1.3, 0.2],
+    [4.9, 3.6, 1.4, 0.1],
+    [4.4, 3.0, 1.3, 0.2],
+    [5.1, 3.4, 1.5, 0.2],
+    [5.0, 3.5, 1.3, 0.3],
+    [4.5, 2.3, 1.3, 0.3],
+    [4.4, 3.2, 1.3, 0.2],
+    [5.0, 3.5, 1.6, 0.6],
+    [5.1, 3.8, 1.9, 0.4],
+    [4.8, 3.0, 1.4, 0.3],
+    [5.1, 3.8, 1.6, 0.2],
+    [4.6, 3.2, 1.4, 0.2],
+    [5.3, 3.7, 1.5, 0.2],
+    [5.0, 3.3, 1.4, 0.2],
+    [7.0, 3.2, 4.7, 1.4],
+    [6.4, 3.2, 4.5, 1.5],
+    [6.9, 3.1, 4.9, 1.5],
+    [5.5, 2.3, 4.0, 1.3],
+    [6.5, 2.8, 4.6, 1.5],
+    [5.7, 2.8, 4.5, 1.3],
+    [6.3, 3.3, 4.7, 1.6],
+    [4.9, 2.4, 3.3, 1.0],
+    [6.6, 2.9, 4.6, 1.3],
+    [5.2, 2.7, 3.9, 1.4],
+    [5.0, 2.0, 3.5, 1.0],
+    [5.9, 3.0, 4.2, 1.5],
+    [6.0, 2.2, 4.0, 1.0],
+    [6.1, 2.9, 4.7, 1.4],
+    [5.6, 2.9, 3.6, 1.3],
+    [6.7, 3.1, 4.4, 1.4],
+    [5.6, 3.0, 4.5, 1.5],
+    [5.8, 2.7, 4.1, 1.0],
+    [6.2, 2.2, 4.5, 1.5],
+    [5.6, 2.5, 3.9, 1.1],
+    [5.9, 3.2, 4.8, 1.8],
+    [6.1, 2.8, 4.0, 1.3],
+    [6.3, 2.5, 4.9, 1.5],
+    [6.1, 2.8, 4.7, 1.2],
+    [6.4, 2.9, 4.3, 1.3],
+    [6.6, 3.0, 4.4, 1.4],
+    [6.8, 2.8, 4.8, 1.4],
+    [6.7, 3.0, 5.0, 1.7],
+    [6.0, 2.9, 4.5, 1.5],
+    [5.7, 2.6, 3.5, 1.0],
+    [5.5, 2.4, 3.8, 1.1],
+    [5.5, 2.4, 3.7, 1.0],
+    [5.8, 2.7, 3.9, 1.2],
+    [6.0, 2.7, 5.1, 1.6],
+    [5.4, 3.0, 4.5, 1.5],
+    [6.0, 3.4, 4.5, 1.6],
+    [6.7, 3.1, 4.7, 1.5],
+    [6.3, 2.3, 4.4, 1.3],
+    [5.6, 3.0, 4.1, 1.3],
+    [5.5, 2.5, 4.0, 1.3],
+    [5.5, 2.6, 4.4, 1.2],
+    [6.1, 3.0, 4.6, 1.4],
+    [5.8, 2.6, 4.0, 1.2],
+    [5.0, 2.3, 3.3, 1.0],
+    [5.6, 2.7, 4.2, 1.3],
+    [5.7, 3.0, 4.2, 1.2],
+    [5.7, 2.9, 4.2, 1.3],
+    [6.2, 2.9, 4.3, 1.3],
+    [5.1, 2.5, 3.0, 1.1],
+    [5.7, 2.8, 4.1, 1.3],
+    [6.3, 3.3, 6.0, 2.5],
+    [5.8, 2.7, 5.1, 1.9],
+    [7.1, 3.0, 5.9, 2.1],
+    [6.3, 2.9, 5.6, 1.8],
+    [6.5, 3.0, 5.8, 2.2],
+    [7.6, 3.0, 6.6, 2.1],
+    [4.9, 2.5, 4.5, 1.7],
+    [7.3, 2.9, 6.3, 1.8],
+    [6.7, 2.5, 5.8, 1.8],
+    [7.2, 3.6, 6.1, 2.5],
+    [6.5, 3.2, 5.1, 2.0],
+    [6.4, 2.7, 5.3, 1.9],
+    [6.8, 3.0, 5.5, 2.1],
+    [5.7, 2.5, 5.0, 2.0],
+    [5.8, 2.8, 5.1, 2.4],
+    [6.4, 3.2, 5.3, 2.3],
+    [6.5, 3.0, 5.5, 1.8],
+    [7.7, 3.8, 6.7, 2.2],
+    [7.7, 2.6, 6.9, 2.3],
+    [6.0, 2.2, 5.0, 1.5],
+    [6.9, 3.2, 5.7, 2.3],
+    [5.6, 2.8, 4.9, 2.0],
+    [7.7, 2.8, 6.7, 2.0],
+    [6.3, 2.7, 4.9, 1.8],
+    [6.7, 3.3, 5.7, 2.1],
+    [7.2, 3.2, 6.0, 1.8],
+    [6.2, 2.8, 4.8, 1.8],
+    [6.1, 3.0, 4.9, 1.8],
+    [6.4, 2.8, 5.6, 2.1],
+    [7.2, 3.0, 5.8, 1.6],
+    [7.4, 2.8, 6.1, 1.9],
+    [7.9, 3.8, 6.4, 2.0],
+    [6.4, 2.8, 5.6, 2.2],
+    [6.3, 2.8, 5.1, 1.5],
+    [6.1, 2.6, 5.6, 1.4],
+    [7.7, 3.0, 6.1, 2.3],
+    [6.3, 3.4, 5.6, 2.4],
+    [6.4, 3.1, 5.5, 1.8],
+    [6.0, 3.0, 4.8, 1.8],
+    [6.9, 3.1, 5.4, 2.1],
+    [6.7, 3.1, 5.6, 2.4],
+    [6.9, 3.1, 5.1, 2.3],
+    [5.8, 2.7, 5.1, 1.9],
+    [6.8, 3.2, 5.9, 2.3],
+    [6.7, 3.3, 5.7, 2.5],
+    [6.7, 3.0, 5.2, 2.3],
+    [6.3, 2.5, 5.0, 1.9],
+    [6.5, 3.0, 5.2, 2.0],
+    [6.2, 3.4, 5.4, 2.3],
+    [5.9, 3.0, 5.1, 1.8]
+  ]
+}
+  </script>
+  <script>
+    "use strict";
+
+    const byId = id => document.getElementById(id);
+    const model = JSON.parse(byId("iris-data").textContent);
+    const featureNames = ["萼片长", "萼片宽", "花瓣长", "花瓣宽"];
+    const rootStyle = getComputedStyle(document.documentElement);
+    const colors = ["--setosa", "--versicolor", "--virginica"].map(name =>
+      rootStyle.getPropertyValue(name).trim()
+    );
+    const font = rootStyle.getPropertyValue("--font").trim();
+    const percent = ratio => (100 * ratio).toFixed(2) + "%";
+    const number = (value, digits) => Number(value.toFixed(digits)).toFixed(digits);
+
+    // 对每行 X 计算 (X − μ)W。components 的每一行存放一个方向。
+    const projected = model.features.map(row => model.components.map(direction =>
+      direction.reduce((sum, weight, j) => sum + weight * (row[j] - model.mean[j]), 0)
+    ));
+    const reconstructions = Array.from({ length: 4 }, (_, index) => {
+      const k = index + 1;
+      // 只让前 k 个投影坐标参与 ZWᵀ，再加回原特征均值。
+      const rows = projected.map(scores => model.mean.map((mean, feature) =>
+        scores.slice(0, k).reduce(
+          (value, score, pc) => value + score * model.components[pc][feature], mean
+        )
+      ));
+      const squaredError = rows.reduce((sum, row, i) => sum + row.reduce(
+        (rowSum, value, j) => rowSum + (value - model.features[i][j]) ** 2, 0
+      ), 0);
+      return {
+        rows,
+        variance: model.ratios.slice(0, k).reduce((sum, ratio) => sum + ratio, 0),
+        mse: squaredError / (rows.length * featureNames.length)
+      };
+    });
+
+    const rawX = byId("raw-x");
+    const rawY = byId("raw-y");
+    const sampleSelect = byId("sample-select");
+    const rawPlot = byId("raw-plot");
+    const pcaPlot = byId("pca-plot");
+    let selected = 0;
+    let retained = 2;
+    const plottedPoints = new Map();
+
+    for (const select of [rawX, rawY]) {
+      featureNames.forEach((name, j) => select.add(new Option(name + "（cm）", j)));
+    }
+    rawY.value = "1";
+    model.target.forEach((label, i) => {
+      sampleSelect.add(new Option("样本 " + (i + 1) + " · " + model.names[label], i));
+    });
+    byId("sample-count").textContent = model.features.length;
+    byId("two-pc-variance").textContent = percent(reconstructions[1].variance);
+    byId("pc1-label").textContent = "PC1 · " + percent(model.ratios[0]);
+    byId("pc2-label").textContent = "PC2 · " + percent(model.ratios[1]);
+
+    // 为每个轴选取易读的刻度间隔，并在数据边缘留出绘图空间。
+    function axisTicks(values) {
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const rough = (max - min) / 5;
+      const magnitude = 10 ** Math.floor(Math.log10(rough));
+      const step = [1, 2, 2.5, 5, 10].map(n => n * magnitude).find(n => n >= rough);
+      const first = Math.floor(min / step);
+      const last = Math.ceil(max / step);
+      const ticks = Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
+      return { low: first * step - step * .15, high: last * step + step * .15, ticks };
+    }
+
+    function drawSymbol(ctx, point, radius) {
+      const { x, y, label } = point;
+      ctx.beginPath();
+      if (label === 0) {
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+      } else if (label === 1) {
+        ctx.moveTo(x, y - radius - .5);
+        ctx.lineTo(x + radius, y + radius);
+        ctx.lineTo(x - radius, y + radius);
+        ctx.closePath();
+      } else {
+        ctx.rect(x - radius, y - radius, radius * 2, radius * 2);
+      }
+      ctx.fillStyle = colors[label];
+      ctx.fill();
+    }
+
+    function drawPlot(canvas, rows, xIndex, yIndex, xTitle, yTitle) {
+      const { width, height } = canvas.getBoundingClientRect();
+      const scale = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+      const frame = { left: 53, right: width - 13, top: 16, bottom: height - 51 };
+      const xx = axisTicks(rows.map(row => row[xIndex]));
+      const yy = axisTicks(rows.map(row => row[yIndex]));
+      const positionX = value => frame.left + (value - xx.low) / (xx.high - xx.low) * (frame.right - frame.left);
+      const positionY = value => frame.bottom - (value - yy.low) / (yy.high - yy.low) * (frame.bottom - frame.top);
+
+      ctx.strokeStyle = "#e3e9e2";
+      ctx.fillStyle = "#52665e";
+      ctx.font = "11px " + font;
+      ctx.beginPath();
+      ctx.textAlign = "center";
+      for (const tick of xx.ticks) {
+        const x = positionX(tick);
+        ctx.moveTo(x, frame.top);
+        ctx.lineTo(x, frame.bottom);
+        ctx.fillText(String(Number(tick.toFixed(3))), x, frame.bottom + 17);
+      }
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (const tick of yy.ticks) {
+        const y = positionY(tick);
+        ctx.moveTo(frame.left, y);
+        ctx.lineTo(frame.right, y);
+        ctx.fillText(String(Number(tick.toFixed(3))), frame.left - 6, y);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = "#73877d";
+      ctx.beginPath();
+      ctx.moveTo(frame.left, frame.top);
+      ctx.lineTo(frame.left, frame.bottom);
+      ctx.lineTo(frame.right, frame.bottom);
+      ctx.stroke();
+
+      ctx.font = "12px " + font;
+      ctx.textAlign = "center";
+      ctx.fillText(xTitle, (frame.left + frame.right) / 2, height - 12);
+      ctx.save();
+      ctx.translate(12, (frame.top + frame.bottom) / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(yTitle, 0, 0);
+      ctx.restore();
+
+      const points = rows.map((row, i) => ({
+        x: positionX(row[xIndex]), y: positionY(row[yIndex]), label: model.target[i]
+      }));
+      plottedPoints.set(canvas, points);
+      ctx.globalAlpha = .77;
+      points.forEach(point => drawSymbol(ctx, point, 3.7));
+      ctx.globalAlpha = 1;
+      const active = points[selected];
+      ctx.beginPath();
+      ctx.arc(active.x, active.y, 8.4, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.strokeStyle = "#203a34";
+      ctx.lineWidth = 1.7;
+      ctx.stroke();
+      drawSymbol(ctx, active, 4.6);
+    }
+
+    function drawCharts() {
+      const x = Number(rawX.value);
+      const y = Number(rawY.value);
+      drawPlot(rawPlot, model.features, x, y, featureNames[x] + "（cm）", featureNames[y] + "（cm）");
+      drawPlot(pcaPlot, projected, 0, 1, "PC1", "PC2");
+    }
+
+    function renderSample() {
+      const [pc1, pc2] = projected[selected];
+      const name = model.names[model.target[selected]];
+      const estimate = reconstructions[retained - 1].rows[selected];
+      byId("sample-summary").textContent = "已选样本 " + (selected + 1) + " · " + name;
+      byId("sample-scores").textContent = "PC1 " + number(pc1, 4) + "　PC2 " + number(pc2, 4);
+      byId("sample-rows").replaceChildren(...featureNames.map((name, j) => {
+        const row = document.createElement("tr");
+        const heading = document.createElement("th");
+        heading.scope = "row";
+        heading.textContent = name;
+        row.append(heading);
+        const original = model.features[selected][j];
+        [number(original, 2), number(estimate[j], 3), number(estimate[j] - original, 3)]
+          .forEach(value => { row.insertCell().textContent = value; });
+        return row;
+      }));
+    }
+
+    function renderReconstruction() {
+      const result = reconstructions[retained - 1];
+      byId("retained-variance").textContent = percent(result.variance);
+      byId("mse").textContent = number(result.mse, 6);
+      byId("variance-bars").replaceChildren(...model.ratios.map((ratio, i) => {
+        const item = document.createElement("li");
+        const kept = i < retained;
+        item.classList.toggle("is-kept", kept);
+        const name = document.createElement("span");
+        name.className = "component";
+        name.textContent = "PC" + (i + 1);
+        name.setAttribute("aria-label", name.textContent + (kept ? " 已保留" : " 未保留"));
+        const track = document.createElement("span");
+        track.className = "track";
+        track.setAttribute("aria-hidden", "true");
+        const bar = document.createElement("span");
+        bar.className = "bar";
+        bar.style.width = percent(ratio);
+        track.append(bar);
+        const value = document.createElement("span");
+        value.textContent = percent(ratio);
+        item.append(name, track, value);
+        return item;
+      }));
+      renderSample();
+    }
+
+    function selectSample(index) {
+      selected = index;
+      sampleSelect.value = String(index);
+      renderSample();
+      drawCharts();
+    }
+
+    // Canvas 点击命中最近的样本。下拉框提供同等的键盘与触屏入口。
+    for (const canvas of [rawPlot, pcaPlot]) {
+      canvas.addEventListener("click", event => {
+        const bounds = canvas.getBoundingClientRect();
+        let closest = -1;
+        let distance = 11;
+        plottedPoints.get(canvas).forEach((point, i) => {
+          const delta = Math.hypot(event.clientX - bounds.left - point.x, event.clientY - bounds.top - point.y);
+          if (delta < distance) {
+            distance = delta;
+            closest = i;
+          }
+        });
+        if (closest >= 0) selectSample(closest);
+      });
+    }
+    sampleSelect.addEventListener("change", () => selectSample(Number(sampleSelect.value)));
+    for (const select of [rawX, rawY]) select.addEventListener("change", drawCharts);
+    document.querySelectorAll("input[name=k]").forEach(input => {
+      input.addEventListener("change", () => {
+        retained = Number(input.value);
+        renderReconstruction();
+      });
+    });
+    const resizeObserver = new ResizeObserver(drawCharts);
+    resizeObserver.observe(rawPlot);
+    resizeObserver.observe(pcaPlot);
+    renderReconstruction();
+    drawCharts();
+  </script>
+</body>
+</html>
